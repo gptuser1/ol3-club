@@ -16,7 +16,11 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
 
 # Node 24：从 npmmirror 下载官方二进制（不走 NodeSource，国内快）
 ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
-RUN if ! command -v gpgv >/dev/null 2>&1; then \
+RUN if ! getent passwd _apt >/dev/null 2>&1; then \
+      groupadd --system _apt && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --gid _apt _apt && \
+      chown -R _apt:_apt /var/lib/apt/lists /var/cache/apt/archives 2>/dev/null || true; \
+    fi \
+    && if ! command -v gpgv >/dev/null 2>&1; then \
       apt-get -o Acquire::AllowInsecureRepositories=true update && \
       apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv; \
     fi \
@@ -68,7 +72,11 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
 
 # 安装 Node 24（npmmirror 二进制）+ PostgreSQL
 ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
-RUN if ! command -v gpgv >/dev/null 2>&1; then \
+RUN if ! getent passwd _apt >/dev/null 2>&1; then \
+      groupadd --system _apt && useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --gid _apt _apt && \
+      chown -R _apt:_apt /var/lib/apt/lists /var/cache/apt/archives 2>/dev/null || true; \
+    fi \
+    && if ! command -v gpgv >/dev/null 2>&1; then \
       apt-get -o Acquire::AllowInsecureRepositories=true update && \
       apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv; \
     fi \

@@ -37,13 +37,25 @@ if ! command -v psql >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! co
   sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
-  # 裸 ubuntu:26.04 镜像没有 gpgv，apt 无法验签：先用不验签模式装上 gpgv
-  if ! command -v gpgv >/dev/null 2>&1; then
-    apt-get -o Acquire::AllowInsecureRepositories=true update
-    apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv
+  # 极简镜像可能缺 _apt 沙箱用户，apt 会报 "Could not execute 'gpgv'"；缺则补建
+  if ! getent passwd _apt >/dev/null 2>&1 && command -v groupadd >/dev/null 2>&1 && command -v useradd >/dev/null 2>&1; then
+    groupadd --system _apt 2>/dev/null || true
+    useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin --gid _apt _apt 2>/dev/null || true
+    chown -R _apt:_apt /var/lib/apt/lists /var/cache/apt/archives 2>/dev/null || true
   fi
-  apt-get update
-  apt-get install -y --no-install-recommends \
+  # 裸 ubuntu:26.04 镜像可能缺 gpgv，apt 无法验签：先不验签模式补装 gpgv
+  if ! command -v gpgv >/dev/null 2>&1; then
+    apt-get -o Acquire::AllowInsecureRepositories=true update || true
+    apt-get -o Acquire::AllowInsecureRepositories=true -o APT::Get::AllowUnauthenticated=true \
+      install -y --no-install-recommends gpgv || true
+  fi
+  APT_EXTRA=()
+  if ! apt-get update; then
+    echo "[setup] apt update failed, retrying with sandbox user root ..."
+    APT_EXTRA=(-o APT::Sandbox::User=root)
+    apt-get "${APT_EXTRA[@]}" update
+  fi
+  apt-get "${APT_EXTRA[@]}" install -y --no-install-recommends \
     ca-certificates curl xz-utils git locales postgresql postgresql-contrib
   rm -rf /var/lib/apt/lists/*
   sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
