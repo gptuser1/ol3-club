@@ -15,6 +15,10 @@ import {
   allocateGrowth, enhanceCard, fireStaff, hireStaff, openPack, renewContract,
 } from './services/economy';
 import {
+  gmDeleteCard, gmGrantCard, gmGrantEp, gmMaxAllCards, gmSetMarketMult, gmSetSeason,
+  gmUpdateCard,
+} from './services/gm';
+import {
   deleteBoard, setTactics, updateLineup, upsertBoard,
 } from './services/lineup';
 import {
@@ -307,6 +311,77 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       scopes: z.array(scopeEnum).optional(),
     }), request.body);
     return createAiClub(db, request.actor!, body);
+  });
+
+  // ---------- GM（需 admin scope） ----------
+  const gmCardPatchSchema = z.object({
+    enh: z.number().optional(),
+    level: z.number().optional(),
+    exp: z.number().optional(),
+    contract: z.number().optional(),
+    growthPts: z.number().optional(),
+    stamina: z.number().optional(),
+    injury: z.number().optional(),
+  });
+
+  app.post('/api/gm/ep', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(z.object({
+      delta: z.number().optional(),
+      set: z.number().optional(),
+    }), request.body);
+    return gmGrantEp(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/cards', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(gmCardPatchSchema.extend({
+      defId: z.string().min(1),
+      count: z.number().int().min(1).max(50).optional(),
+    }), request.body);
+    return gmGrantCard(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/cards/update', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(gmCardPatchSchema.extend({ uid: z.string().min(1) }), request.body);
+    return gmUpdateCard(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/cards/delete', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(z.object({ uid: z.string().min(1) }), request.body);
+    return gmDeleteCard(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/cards/max-all', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(gmCardPatchSchema, request.body ?? {});
+    return gmMaxAllCards(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/season', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(z.object({
+      division: z.number().int().min(1).max(5).optional(),
+      points: z.number().min(0).max(999).optional(),
+      wins: z.number().min(0).optional(),
+      draws: z.number().min(0).optional(),
+      losses: z.number().min(0).optional(),
+      cupsWon: z.number().min(0).optional(),
+      cupRound: z.number().int().min(0).max(3).optional(),
+      cupActive: z.boolean().optional(),
+    }), request.body);
+    return gmSetSeason(db, request.actor!, body);
+  });
+
+  app.post('/api/gm/market/mult', { preHandler: [auth] }, async (request) => {
+    requireScope(request.actor!, 'admin');
+    const body = parse(z.object({
+      defId: z.string().optional(),
+      mult: z.number(),
+    }), request.body);
+    return gmSetMarketMult(db, request.actor!, body);
   });
 
   // ---------- MCP ----------

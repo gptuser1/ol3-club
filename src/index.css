@@ -259,6 +259,23 @@ pre { margin: 0; }
 .badge.result-draw { background: rgba(139, 163, 151, 0.16); border-color: var(--border-2); }
 .badge.result-loss { background: rgba(226, 96, 79, 0.16); border-color: rgba(226, 96, 79, 0.5); color: #ffab9f; }
 
+/* ---------- GM 控制台 ---------- */
+.gm-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.gm-selected {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: var(--panel-2);
+  border: 1px solid var(--border-2);
+  border-radius: 8px;
+}
+.gm-page .table td,
+.gm-page .table th { white-space: nowrap; }
+
 /* ---------- Player tile ---------- */
 .tile-grid {
   display: grid;

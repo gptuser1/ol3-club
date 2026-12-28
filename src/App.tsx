@@ -5,13 +5,14 @@ import {
 import type { BootstrapInfo, StateResponse } from './api';
 import { ClubPage } from './pages/ClubPage';
 import { EnhancePage } from './pages/EnhancePage';
+import { GmPage } from './pages/GmPage';
 import { MarketPage } from './pages/MarketPage';
 import { MatchPage } from './pages/MatchPage';
 import { ScoutPage } from './pages/ScoutPage';
 import { SquadPage } from './pages/SquadPage';
 import { TrainPage } from './pages/TrainPage';
 
-type PageId = 'club' | 'squad' | 'market' | 'scout' | 'enhance' | 'train' | 'match';
+type PageId = 'club' | 'squad' | 'market' | 'scout' | 'enhance' | 'train' | 'match' | 'gm';
 
 const NAV: { id: PageId; label: string; hint: string }[] = [
   { id: 'club', label: '俱乐部', hint: '总览 · 职员 · 成就 · AI 接入' },
@@ -21,6 +22,7 @@ const NAV: { id: PageId; label: string; hint: string }[] = [
   { id: 'enhance', label: '强化', hint: '球员 +1 ~ +10' },
   { id: 'train', label: '养成', hint: '等级 · 成长点 · 合同' },
   { id: 'match', label: '比赛', hint: '经理人联赛 · 杯赛 · 战报' },
+  { id: 'gm', label: 'GM', hint: '管理员 · 刷钱 · 发卡 · 改卡 · 市场' },
 ];
 
 interface Toast {
@@ -145,6 +147,7 @@ export default function App() {
         {page === 'enhance' && <EnhancePage data={data} refresh={refresh} notify={notify} />}
         {page === 'train' && <TrainPage data={data} refresh={refresh} notify={notify} />}
         {page === 'match' && <MatchPage data={data} refresh={refresh} notify={notify} />}
+        {page === 'gm' && <GmPage data={data} refresh={refresh} notify={notify} />}
       </main>
 
       <footer className="footer">

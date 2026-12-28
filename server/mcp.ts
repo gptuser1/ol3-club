@@ -13,6 +13,10 @@ import {
   buyListing, cancelListing, listCard, listMarket, quickSell,
 } from './services/market';
 import { openPack, enhanceCard, allocateGrowth, renewContract, hireStaff, fireStaff } from './services/economy';
+import {
+  gmDeleteCard, gmGrantCard, gmGrantEp, gmMaxAllCards, gmSetMarketMult, gmSetSeason,
+  gmUpdateCard,
+} from './services/gm';
 import { updateLineup, setTactics } from './services/lineup';
 import { playMatch, getLastMatch, getMatch } from './services/match';
 
@@ -257,6 +261,81 @@ export function buildMcpServer(db: AppDb, actor: Actor): McpServer {
     const last = await getLastMatch(db, actor);
     return last ?? { message: '还没有比赛记录' };
   }));
+
+  // ---------- GM 工具（需要 admin scope） ----------
+  const gmCardPatch = {
+    enh: z.number().optional(),
+    level: z.number().optional(),
+    exp: z.number().optional(),
+    contract: z.number().optional(),
+    growthPts: z.number().optional(),
+    stamina: z.number().optional(),
+    injury: z.number().optional(),
+  };
+
+  server.registerTool('gm_grant_ep', {
+    title: 'GM：修改 EP',
+    description: '管理员作弊工具：增加/减少 EP（delta）或直接设为某个值（set），下限 0。需要 admin scope。',
+    inputSchema: z.object({
+      delta: z.number().optional(),
+      set: z.number().optional(),
+    }),
+  }, async (args) => run('admin', async () => gmGrantEp(db, actor, args)));
+
+  server.registerTool('gm_grant_card', {
+    title: 'GM：发球员卡',
+    description: '管理员作弊工具：直接往自己俱乐部发指定 defId 的球员卡，可指定强化（0-10）、等级（1-10）、数量（1-50）。需要 admin scope。',
+    inputSchema: z.object({
+      defId: z.string(),
+      count: z.number().int().min(1).max(50).optional(),
+      ...gmCardPatch,
+    }),
+  }, async (args) => run('admin', async () => gmGrantCard(db, actor, args)));
+
+  server.registerTool('gm_update_card', {
+    title: 'GM：改自己的一张卡',
+    description: '管理员作弊工具：修改自己某张卡的强化/等级/经验/合同/成长点/体力/伤病。需要 admin scope。',
+    inputSchema: z.object({
+      uid: z.string(),
+      ...gmCardPatch,
+    }),
+  }, async (args) => run('admin', async () => gmUpdateCard(db, actor, args)));
+
+  server.registerTool('gm_delete_card', {
+    title: 'GM：删除自己的一张卡',
+    description: '管理员作弊工具：删除自己俱乐部里指定 uid 的球员卡（同时清掉首发引用）。需要 admin scope。',
+    inputSchema: z.object({ uid: z.string() }),
+  }, async (args) => run('admin', async () => gmDeleteCard(db, actor, args)));
+
+  server.registerTool('gm_max_all_cards', {
+    title: 'GM：全部卡拉满',
+    description: '管理员作弊工具：把当前俱乐部所有卡设为满强化 +10、满级 10、合同 40、成长点 99、体力 100、无伤病。需要 admin scope。',
+    inputSchema: z.object({ ...gmCardPatch }),
+  }, async (args) => run('admin', async () => gmMaxAllCards(db, actor, args)));
+
+  server.registerTool('gm_set_season', {
+    title: 'GM：修改联赛/杯赛进度',
+    description: '管理员作弊工具：修改联赛级别(1-5)、积分、杯赛轮次(0-3)、杯赛冠军数等。需要 admin scope。',
+    inputSchema: z.object({
+      division: z.number().int().min(1).max(5).optional(),
+      points: z.number().min(0).max(999).optional(),
+      wins: z.number().min(0).optional(),
+      draws: z.number().min(0).optional(),
+      losses: z.number().min(0).optional(),
+      cupsWon: z.number().min(0).optional(),
+      cupRound: z.number().int().min(0).max(3).optional(),
+      cupActive: z.boolean().optional(),
+    }),
+  }, async (args) => run('admin', async () => gmSetSeason(db, actor, args)));
+
+  server.registerTool('gm_set_market_mult', {
+    title: 'GM：操控市场价',
+    description: '管理员作弊工具：强设某张卡（defId）或全部卡的现价系数 mult（最终钳在 0.5-2.5），并清除当日涨跌。省略 defId 即全市场一起改。需要 admin scope。',
+    inputSchema: z.object({
+      defId: z.string().optional(),
+      mult: z.number(),
+    }),
+  }, async (args) => run('admin', async () => gmSetMarketMult(db, actor, args)));
 
   return server;
 }

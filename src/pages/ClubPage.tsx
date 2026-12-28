@@ -32,6 +32,7 @@ const TXN_LABELS: Record<string, string> = {
   contract: '续约',
   staff: '雇佣职员',
   achievement: '成就奖励',
+  gm: 'GM 调整',
 };
 
 function Stars({ n }: { n: number }) {
