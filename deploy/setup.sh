@@ -92,10 +92,18 @@ if ! command -v node >/dev/null 2>&1; then
   echo "[setup] node $(node -v), npm $(npm -v)"
 fi
 
-if ! command -v pg_ctl >/dev/null 2>&1; then
-  PG_BIN="$(find /usr/lib/postgresql -maxdepth 2 -type d -name bin 2>/dev/null | head -1 || true)"
-  [ -n "${PG_BIN}" ] && export PATH="${PG_BIN}:${PATH}"
+# postgres 服务端二进制不在 PATH 里（/usr/lib/postgresql/<ver>/bin）；
+# 下面 su 到 postgres 用户后 PATH 会重置，所以统一用绝对路径调用
+if command -v pg_ctl >/dev/null 2>&1; then
+  PG_BIN="$(dirname "$(command -v pg_ctl)")"
+else
+  PG_BIN="$(find /usr/lib/postgresql -maxdepth 2 -type d -name bin 2>/dev/null | sort -V | tail -1 || true)"
 fi
+if [ -z "${PG_BIN}" ] || [ ! -x "${PG_BIN}/initdb" ] || [ ! -x "${PG_BIN}/pg_ctl" ]; then
+  echo "[setup] postgres server binaries not found" >&2
+  exit 1
+fi
+export PATH="${PG_BIN}:${PATH}"
 
 # ---------- 2. PostgreSQL（root 不能跑 postgres，改用系统 postgres 用户） ----------
 mkdir -p "$(dirname "${PGDATA}")"
@@ -103,11 +111,12 @@ if [ ! -s "${PGDATA}/PG_VERSION" ]; then
   echo "[setup] initdb ${PGDATA} ..."
   mkdir -p "${PGDATA}"
   chown -R postgres:postgres "$(dirname "${PGDATA}")"
-  su -s /bin/bash postgres -c "initdb -D '${PGDATA}' -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8" >/dev/null
+  su -s /bin/bash postgres -c \
+    "'${PG_BIN}/initdb' -D '${PGDATA}' -U postgres --auth=trust --encoding=UTF8 --locale=C.UTF-8" >/dev/null
 fi
 chown -R postgres:postgres "${PGDATA}" 2>/dev/null || true
 
-if su -s /bin/bash postgres -c "pg_ctl -D '${PGDATA}' status" >/dev/null 2>&1; then
+if su -s /bin/bash postgres -c "'${PG_BIN}/pg_ctl' -D '${PGDATA}' status" >/dev/null 2>&1; then
   echo "[setup] postgres already running"
 else
   # 容器被强制重启后可能残留 postmaster.pid / socket
@@ -120,7 +129,7 @@ else
   rm -f "/var/run/postgresql/.s.PGSQL.${PGPORT}" "/var/run/postgresql/.s.PGSQL.${PGPORT}.lock" 2>/dev/null || true
   echo "[setup] starting postgres ..."
   su -s /bin/bash postgres -c \
-    "pg_ctl -D '${PGDATA}' -l '${PGDATA}/postgres.log' -o '-c listen_addresses=127.0.0.1 -p ${PGPORT}' start" >/dev/null || {
+    "'${PG_BIN}/pg_ctl' -D '${PGDATA}' -l '${PGDATA}/postgres.log' -o '-c listen_addresses=127.0.0.1 -p ${PGPORT}' start" >/dev/null || {
       echo "[setup] postgres start failed" >&2
       tail -n 30 "${PGDATA}/postgres.log" 2>/dev/null || true
       exit 1
