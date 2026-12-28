@@ -1,0 +1,54 @@
+# OL3 Club — 持久开发容器镜像（ubuntu:26.04 + Node 24 + PostgreSQL + git）
+# 用途：长期运行的容器；进入后 clone/pull 仓库，运行 deploy/up.sh 构建并启动游戏。
+#
+# 构建：docker build -f deploy/Dockerfile.dev -t ol3-dev:v1 .
+# 运行：docker run -d --name ol3-dev -p 38787:8787 \
+#         -v ~/ol3-dev/tmp:/tmp -v ~/ol3-dev/data:/data \
+#         --restart unless-stopped ol3-dev:v1
+
+FROM ubuntu:26.04
+
+ENV DEBIAN_FRONTEND=noninteractive \
+    LANG=C.UTF-8 \
+    PGDATA=/data/pg \
+    HOST=0.0.0.0 \
+    PORT=8787
+
+# apt 国内镜像加速（可 --build-arg APT_MIRROR=mirrors.tuna.tsinghua.edu.cn 覆盖）
+ARG APT_MIRROR=mirrors.aliyun.com
+RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
+           -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
+           /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+
+# Node 24（NodeSource）+ PostgreSQL + git
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      ca-certificates curl gnupg git openssh-client locales \
+      postgresql postgresql-contrib \
+    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && rm -rf /var/lib/apt/lists/* \
+    && sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && locale-gen
+
+# 普通用户 ol3，UID/GID 默认 1000:1000（与宿主首个普通用户一致，挂载目录免 chmod）
+ARG DEV_UID=1000
+ARG DEV_GID=1000
+RUN set -eux; \
+    if getent passwd "${DEV_UID}" >/dev/null; then \
+      userdel -r "$(getent passwd ${DEV_UID} | cut -d: -f1)" || true; \
+    fi; \
+    if getent group "${DEV_GID}" >/dev/null; then \
+      groupdel "$(getent group ${DEV_GID} | cut -d: -f1)" || true; \
+    fi; \
+    if ! getent group "${DEV_GID}" >/dev/null; then groupadd -g "${DEV_GID}" ol3; fi; \
+    GROUP_NAME="$(getent group ${DEV_GID} | cut -d: -f1)"; \
+    useradd -m -u "${DEV_UID}" -g "${GROUP_NAME}" -s /bin/bash ol3; \
+    mkdir -p /data /home/ol3/ol3-club; \
+    chown -R ol3:"${GROUP_NAME}" /data /home/ol3
+
+WORKDIR /home/ol3/ol3-club
+USER ol3
+EXPOSE 8787
+
+# 首次启动仓库尚未 clone → sleep infinity；
+# 之后 docker restart 时若仓库已存在，自动构建并在后台启动服务
+CMD ["bash", "-lc", "if [ -x /home/ol3/ol3-club/deploy/up.sh ]; then /home/ol3/ol3-club/deploy/up.sh --daemon && exec tail -f /tmp/ol3-app.log; else exec sleep infinity; fi"]
