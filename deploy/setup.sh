@@ -15,6 +15,9 @@ cd "${ROOT}"
 
 MODE="${1:-foreground}"
 APT_MIRROR="${APT_MIRROR:-mirrors.aliyun.com}"
+NODE_MIRROR="${NODE_MIRROR:-https://npmmirror.com/mirrors/node}"
+NODE_MAJOR="${NODE_MAJOR:-24}"
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
 PGDATA="${PGDATA:-/data/pg}"
 PGPORT="${PGPORT:-5432}"
 PGUSER="${PGUSER:-ol3}"
@@ -28,20 +31,44 @@ if [ "$(id -u)" != "0" ]; then
   exit 1
 fi
 
-# ---------- 1. 安装 Node 24 / PostgreSQL / git（已装则跳过） ----------
-if ! command -v node >/dev/null 2>&1 || ! command -v psql >/dev/null 2>&1; then
-  echo "[setup] installing Node 24 + PostgreSQL + git (apt mirror: ${APT_MIRROR}) ..."
+# ---------- 1. 安装依赖（全部走国内源；已装则跳过） ----------
+if ! command -v psql >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! command -v curl >/dev/null 2>&1; then
+  echo "[setup] installing PostgreSQL + git + 基础工具 (apt mirror: ${APT_MIRROR}) ..."
   sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
   apt-get update
   apt-get install -y --no-install-recommends \
-    ca-certificates curl gnupg git locales postgresql postgresql-contrib
-  curl -fsSL https://deb.nodesource.com/setup_24.x | bash -
-  apt-get install -y --no-install-recommends nodejs
+    ca-certificates curl xz-utils git locales postgresql postgresql-contrib
   rm -rf /var/lib/apt/lists/*
   sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen 2>/dev/null || true
   locale-gen >/dev/null 2>&1 || true
+fi
+
+# Node 24：直接从 npmmirror 下载官方二进制（不走 NodeSource，国内快）
+if ! command -v node >/dev/null 2>&1; then
+  case "$(uname -m)" in
+    x86_64|amd64) NODE_ARCH=x64 ;;
+    aarch64|arm64) NODE_ARCH=arm64 ;;
+    *) echo "[setup] 不支持的架构: $(uname -m)" >&2; exit 1 ;;
+  esac
+  echo "[setup] installing Node ${NODE_MAJOR} from ${NODE_MIRROR} ..."
+  NODE_VERSION="$(curl -fsSL "${NODE_MIRROR}/index.json" \
+    | grep -o "\"version\":\"v${NODE_MAJOR}\\.[0-9.]*\"" | head -1 \
+    | sed -E 's/.*"(v[^"]+)"/\1/')"
+  if [ -z "${NODE_VERSION}" ]; then
+    echo "[setup] 无法从 ${NODE_MIRROR} 获取 Node ${NODE_MAJOR} 版本" >&2
+    exit 1
+  fi
+  mkdir -p /usr/local/lib/nodejs
+  curl -fsSL "${NODE_MIRROR}/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" \
+    | tar -xJ -C /usr/local/lib/nodejs
+  NODE_DIR="/usr/local/lib/nodejs/node-${NODE_VERSION}-linux-${NODE_ARCH}"
+  ln -sfn "${NODE_DIR}" /usr/local/lib/nodejs/current
+  for b in node npm npx corepack; do
+    if [ -x "${NODE_DIR}/bin/${b}" ]; then ln -sf "${NODE_DIR}/bin/${b}" "/usr/local/bin/${b}"; fi
+  done
+  echo "[setup] node $(node -v), npm $(npm -v)"
 fi
 
 if ! command -v pg_ctl >/dev/null 2>&1; then
@@ -101,10 +128,8 @@ if ! psql -h 127.0.0.1 -p "${PGPORT}" -U "${PGUSER}" -d postgres -tAc \
   createdb -h 127.0.0.1 -p "${PGPORT}" -U "${PGUSER}" "${PGDB}"
 fi
 
-# ---------- 3. 依赖 + 构建 ----------
-if [ -n "${NPM_REGISTRY:-}" ]; then
-  npm config set registry "${NPM_REGISTRY}"
-fi
+# ---------- 3. 依赖 + 构建（npm 默认走 npmmirror） ----------
+npm config set registry "${NPM_REGISTRY}"
 
 need_install=0
 if [ ! -d node_modules ]; then

@@ -68,9 +68,8 @@ if ! psql -h 127.0.0.1 -p "${PGPORT}" -U "${PGUSER}" -d postgres -tAc \
   createdb -h 127.0.0.1 -p "${PGPORT}" -U "${PGUSER}" "${PGDB}"
 fi
 
-if [ -n "${NPM_REGISTRY:-}" ]; then
-  npm config set registry "${NPM_REGISTRY}"
-fi
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
+npm config set registry "${NPM_REGISTRY}"
 
 need_install=0
 if [ ! -d node_modules ]; then

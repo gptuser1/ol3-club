@@ -14,11 +14,15 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
            -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
 
+# Node 24：从 npmmirror 下载官方二进制（不走 NodeSource，国内快）
+ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg \
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
-    && rm -rf /var/lib/apt/lists/*
+      ca-certificates curl xz-utils \
+    && NODE_VERSION="$(curl -fsSL ${NODE_MIRROR}/index.json | grep -o '"version":"v24\.[0-9.]*"' | head -1 | sed -E 's/.*"(v[^"]+)"/\1/')" \
+    && NODE_ARCH="$(dpkg --print-architecture | sed 's/amd64/x64/')" \
+    && curl -fsSL "${NODE_MIRROR}/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" | tar -xJ -C /usr/local --strip-components=1 \
+    && rm -rf /var/lib/apt/lists/* \
+    && node -v && npm -v
 
 WORKDIR /app
 
@@ -58,14 +62,17 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
            -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
            /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
 
-# 安装 Node 24（NodeSource）+ PostgreSQL
+# 安装 Node 24（npmmirror 二进制）+ PostgreSQL
+ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates curl gnupg locales \
+      ca-certificates curl xz-utils locales \
       postgresql postgresql-contrib \
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
+    && NODE_VERSION="$(curl -fsSL ${NODE_MIRROR}/index.json | grep -o '"version":"v24\.[0-9.]*"' | head -1 | sed -E 's/.*"(v[^"]+)"/\1/')" \
+    && NODE_ARCH="$(dpkg --print-architecture | sed 's/amd64/x64/')" \
+    && curl -fsSL "${NODE_MIRROR}/${NODE_VERSION}/node-${NODE_VERSION}-linux-${NODE_ARCH}.tar.xz" | tar -xJ -C /usr/local --strip-components=1 \
     && rm -rf /var/lib/apt/lists/* \
-    && sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && locale-gen
+    && sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && locale-gen \
+    && node -v
 
 # 创建运行用户
 RUN groupadd -r ol3 && useradd -r -g ol3 -m -d /app ol3
