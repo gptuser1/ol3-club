@@ -1,0 +1,10 @@
+# Docker 构建上下文忽略项（注意：不动项目 .gitignore，本文件是独立的 .dockerignore）
+node_modules
+server/.data
+dist
+dist-server
+*.log
+ol3-data
+docments
+Dockerfile
+docker-compose.yml

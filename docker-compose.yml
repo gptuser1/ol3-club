@@ -1,0 +1,27 @@
+services:
+  ol3-club:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: ol3-club:v1
+    container_name: ol3-club
+    ports:
+      # 宿主机端口可用 OL3_PORT 覆盖：OL3_PORT=9000 docker compose up -d
+      - "${OL3_PORT:-8787}:8787"
+    volumes:
+      - ol3-data:/data
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8787
+      - DATABASE_URL=postgresql://ol3:ol3@127.0.0.1:5432/ol3
+      - PGDATA=/data/pg
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8787/api/health"]
+      interval: 30s
+      timeout: 5s
+      start_period: 40s
+      retries: 5
+
+volumes:
+  ol3-data:
