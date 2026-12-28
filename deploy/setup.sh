@@ -10,6 +10,10 @@
 #   ./deploy/setup.sh --daemon   # 后台运行，日志 /tmp/ol3-app.log，pid /tmp/ol3-app.pid
 set -euo pipefail
 
+# 非交互安装，避免 tzdata 等 debconf 弹框阻塞
+export DEBIAN_FRONTEND=noninteractive
+export TZ="${TZ:-Asia/Shanghai}"
+
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${ROOT}"
 
