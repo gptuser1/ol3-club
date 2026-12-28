@@ -37,6 +37,11 @@ if ! command -v psql >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1 || ! co
   sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          -e "s|http://security.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g" \
          /etc/apt/sources.list /etc/apt/sources.list.d/*.sources 2>/dev/null || true
+  # 裸 ubuntu:26.04 镜像没有 gpgv，apt 无法验签：先用不验签模式装上 gpgv
+  if ! command -v gpgv >/dev/null 2>&1; then
+    apt-get -o Acquire::AllowInsecureRepositories=true update
+    apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv
+  fi
   apt-get update
   apt-get install -y --no-install-recommends \
     ca-certificates curl xz-utils git locales postgresql postgresql-contrib

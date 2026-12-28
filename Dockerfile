@@ -16,7 +16,11 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
 
 # Node 24：从 npmmirror 下载官方二进制（不走 NodeSource，国内快）
 ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if ! command -v gpgv >/dev/null 2>&1; then \
+      apt-get -o Acquire::AllowInsecureRepositories=true update && \
+      apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils \
     && NODE_VERSION="$(curl -fsSL ${NODE_MIRROR}/index.json | grep -o '"version":"v24\.[0-9.]*"' | head -1 | sed -E 's/.*"(v[^"]+)"/\1/')" \
     && NODE_ARCH="$(dpkg --print-architecture | sed 's/amd64/x64/')" \
@@ -64,7 +68,11 @@ RUN sed -i -e "s|http://archive.ubuntu.com/ubuntu|http://${APT_MIRROR}/ubuntu|g"
 
 # 安装 Node 24（npmmirror 二进制）+ PostgreSQL
 ARG NODE_MIRROR=https://npmmirror.com/mirrors/node
-RUN apt-get update && apt-get install -y --no-install-recommends \
+RUN if ! command -v gpgv >/dev/null 2>&1; then \
+      apt-get -o Acquire::AllowInsecureRepositories=true update && \
+      apt-get -o APT::Get::AllowUnauthenticated=true install -y --no-install-recommends gpgv; \
+    fi \
+    && apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl xz-utils locales \
       postgresql postgresql-contrib \
     && NODE_VERSION="$(curl -fsSL ${NODE_MIRROR}/index.json | grep -o '"version":"v24\.[0-9.]*"' | head -1 | sed -E 's/.*"(v[^"]+)"/\1/')" \
